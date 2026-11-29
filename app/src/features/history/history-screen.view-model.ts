@@ -6,6 +6,7 @@ import type { Services } from '@/services/services'
 import { episodeLabel, formatClock } from '@/shared/lib/format'
 import { Scope } from '@/shared/view-model/use-view-model'
 import { nextPage } from '@/services/query/next-page'
+import { skipHiddenPages } from '@/services/query/skip-hidden-pages'
 
 export class HistoryScreenViewModel {
   private readonly scope = new Scope()
@@ -23,6 +24,7 @@ export class HistoryScreenViewModel {
       getNextPageParam: nextPage,
       staleTime: 0,
     })
+    this.scope.defer(skipHiddenPages(this.pages, services.settings, (page) => page.history.map((entry) => entry.item)))
     makeAutoObservable<this, 'scope' | 'services'>(this, { scope: false, services: false, pages: false }, { autoBind: true })
   }
 
@@ -40,7 +42,7 @@ export class HistoryScreenViewModel {
     const local = this.localEntries.map((e) => e.item)
     const shown = new Set(local.map((item) => item.id))
 
-    return [...local, ...this.entries.map((e) => e.item).filter((item) => !shown.has(item.id))]
+    return this.services.settings.visibleItems([...local, ...this.entries.map((e) => e.item).filter((item) => !shown.has(item.id))])
   }
 
   private get entryById(): Map<number, HistoryEntry> {

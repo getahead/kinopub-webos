@@ -48,13 +48,13 @@ export class HomeScreenViewModel {
         moreLink: link.catalog('movie', { sort: 'created-' }),
       }),
       // «hot» is what Kinopub ranks by current views: the same data as a Top-10, just numbered.
-      shelf('top-movie', 'Топ-10 фильмов', (s) => api.shelf('hot', 'movie', s).then((items) => items.slice(0, TOP_COUNT)), {
+      shelf('top-movie', 'Топ-10 фильмов', (s) => api.shelf('hot', 'movie', s), {
         ranked: true,
       }),
       shelf('fresh-serial', 'Новые сериалы', (s) => api.shelf('fresh', 'serial', s), {
         moreLink: link.catalog('serial', { sort: 'created-' }),
       }),
-      shelf('top-serial', 'Топ-10 сериалов', (s) => api.shelf('hot', 'serial', s).then((items) => items.slice(0, TOP_COUNT)), {
+      shelf('top-serial', 'Топ-10 сериалов', (s) => api.shelf('hot', 'serial', s), {
         ranked: true,
       }),
       shelf('fresh-4k', 'Новое в 4K', (s) => api.items({ quality: UHD_QUALITY, sort: 'created-' }, s).then((page) => page.items), {
@@ -75,7 +75,11 @@ export class HomeScreenViewModel {
   }
 
   itemsOf(shelf: HomeShelf): ItemShort[] {
-    return shelf.key === CONTINUE_SHELF_KEY ? this.continueItems : (shelf.query.data ?? [])
+    if (shelf.key === CONTINUE_SHELF_KEY) return this.continueItems
+
+    const items = this.services.settings.visibleItems(shelf.query.data ?? [])
+
+    return shelf.ranked ? items.slice(0, TOP_COUNT) : items
   }
 
   /** This TV's unfinished titles first, newest first, then the account's watching list without them. */
@@ -84,11 +88,11 @@ export class HomeScreenViewModel {
     const shown = new Set(local.map((item) => item.id))
     const account = this.shelves.find((s) => s.key === CONTINUE_SHELF_KEY)?.query.data ?? []
 
-    return [...local, ...account.filter((item) => !shown.has(item.id))]
+    return this.services.settings.visibleItems([...local, ...account.filter((item) => !shown.has(item.id))])
   }
 
   private get localUnfinished(): LocalHistoryEntry[] {
-    return this.services.localHistory.entries.filter((e) => !e.finished)
+    return this.services.localHistory.entries.filter((e) => !e.finished && this.services.settings.isItemVisible(e.item))
   }
 
   private get localById(): Map<number, LocalHistoryEntry> {
@@ -134,7 +138,11 @@ export class HomeScreenViewModel {
 
   /** What this TV was watching last, from the device: the shared account's watching list says what anyone played. */
   get lastPlayed() {
-    return this.services.localHistory.resumable
+    const { localHistory, settings } = this.services
+
+    if (!settings.values.hideAnime) return localHistory.resumable
+
+    return this.localUnfinished[0] ?? null
   }
 
   get initialFocusKey() {
